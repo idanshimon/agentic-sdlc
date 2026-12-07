@@ -54,3 +54,21 @@ def test_key_does_not_depend_on_llm_prose():
     key_run_a = _slot_key("sla-binding", "Service Levels")
     key_run_b = _slot_key("sla-binding", "Service Levels")
     assert key_run_a == key_run_b
+
+
+def test_two_questions_in_the_same_section_do_not_collide():
+    """Live: every card came back with prd_section='Requirements', so two
+    different scope-resolution questions shared one key and HYBRID reused the
+    'patient access' ruling for an 'insurance plan order' question. The PRD
+    quote is verbatim and stable across runs; it must be part of the key."""
+    a = _slot_key("scope-resolution", "Requirements",
+                  "Patient access means the level of clinical data the requesting user is permitted to view.")
+    b = _slot_key("scope-resolution", "Requirements",
+                  "If the patient has multiple insurance plans, query primary first, then secondary.")
+    assert a != b
+
+
+def test_same_quote_matches_across_runs_despite_whitespace_and_case():
+    q = "Acceptable response time is under 2 seconds."
+    assert _slot_key("sla-binding", "Requirements", q) == _slot_key(
+        "sla-binding", "requirements", "  acceptable  response time is under 2 seconds. ")

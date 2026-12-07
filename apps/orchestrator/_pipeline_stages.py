@@ -264,7 +264,7 @@ def _hash(s: str) -> str:
     return hashlib.sha1(s.encode()).hexdigest()[:12]
 
 
-def _slot_key(ambiguity_class: str, prd_section: str = "") -> str:
+def _slot_key(ambiguity_class: str, prd_section: str = "", prd_quote: str = "") -> str:
     """Stable precedent key for findPrecedent matching.
 
     THE TEACHING-LOOP FIX (2026-06-20): slot_value_hash was previously
@@ -284,6 +284,13 @@ def _slot_key(ambiguity_class: str, prd_section: str = "") -> str:
     one run match the same ambiguity bucket on the next run, for the same team.
     """
     norm_section = " ".join(prd_section.lower().split()) if prd_section else ""
+    # The verbatim PRD quote is the sharpest stable anchor: the assessor copies
+    # the sentence, so the same PRD yields the same quote run after run. Live,
+    # every card came back with section "Requirements", so class+section put
+    # different questions in one bucket and HYBRID reused the wrong ruling.
+    norm_quote = " ".join(prd_quote.lower().split()) if prd_quote else ""
+    if norm_quote:
+        return _hash(f"{ambiguity_class}|{norm_section}|{norm_quote}")
     return _hash(f"{ambiguity_class}|{norm_section}")
 
 
@@ -395,7 +402,8 @@ async def stage_assessor(run: RunState, prd_text: str) -> AsyncIterator[StageEve
                     ))
                 cards.append(AmbiguityCard(
                     ambiguity_class=klass,  # type: ignore[arg-type]
-                    slot_value_hash=_slot_key(klass, str(item.get("prd_section", ""))),
+                    slot_value_hash=_slot_key(klass, str(item.get("prd_section", "")),
+                                              str(item.get("prd_quote", ""))[:300]),
                     title=title[:140],
                     detail=detail[:400],
                     prd_quote=str(item.get("prd_quote", ""))[:300],
