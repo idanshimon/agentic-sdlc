@@ -210,6 +210,8 @@ export default function RunDetailPage({ params }: { params: Promise<{ runId: str
                   events={allEvents}
                   gateVersion={run.pending_gate?.version ?? run.checkpoint_version}
                   onApproved={onApproved}
+                  serverDecisions={run.decisions}
+                  autopilotCardIds={run.autopilot_decisions}
                 />
               )}
             </div>
