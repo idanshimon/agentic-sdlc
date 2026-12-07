@@ -413,9 +413,19 @@ async def _run_autopilot(run: RunState) -> None:
         # Invariant override — always gates. (Belt: the matrix also returns
         # 'gate' for invariants, but this stays as the primary hard-lock so the
         # guarantee holds even if autonomy config is absent or bypassed.)
-        if card.ambiguity_class in INVARIANT_CLASSES:
+        # HARD_GATE_CLASSES = INVARIANT_CLASSES plus any classes a standards
+        # change added via HARD_GATE_CLASSES. The config contract says those
+        # classes can NEVER be auto-resolved, so autopilot must honour the
+        # extended set too, not only the immovable floor.
+        if (card.ambiguity_class in INVARIANT_CLASSES
+                or card.ambiguity_class in _config.HARD_GATE_CLASSES):
             run.autopilot_overrides.append(card.card_id)
             continue
+
+        # Precedent this auto-decision reuses (HYBRID / above-threshold). When
+        # set, the decision applies the precedent's resolution and records its
+        # id, so a human override on an earlier run is not silently reverted.
+        reused = None
 
         # Phase 2 — autonomy matrix (config-plane). When authored, it decides
         # per (team, class) whether to gate / autopilot-always / autopilot-above-
@@ -464,6 +474,7 @@ async def _run_autopilot(run: RunState) -> None:
                         team_id=run.team_id,
                         ambiguity_class=card.ambiguity_class,
                     )
+                reused = precedent
                 verdict = evaluate_precedent_threshold(
                     _ProjectedPrecedent(score, len(history)) if precedent else None,
                     threshold=rule.threshold,
@@ -494,6 +505,7 @@ async def _run_autopilot(run: RunState) -> None:
                 )
                 if not precedent:
                     continue
+                reused = precedent
                 decision_ref = autonomy_ref(
                     run.team_id, card.ambiguity_class, reason="hybrid-precedent",
                 )
@@ -507,10 +519,18 @@ async def _run_autopilot(run: RunState) -> None:
             continue
         recommended = next((o for o in card.options if o.recommended), card.options[0])
         idx = card.options.index(recommended)
+        resolution = recommended.resolution
+        precedent_text = (getattr(reused, "resolution_text", "") or "").strip()
+        if precedent_text:
+            # Reuse the ruling, not the recommendation. Match it to an option
+            # when one carries the same text; otherwise it is a custom swap.
+            resolution = precedent_text
+            idx = next((i for i, o in enumerate(card.options)
+                        if o.resolution.strip() == precedent_text), idx)
         auto_decision = GateDecision(
             card_id=card.card_id,
             decision_kind="accept",
-            resolution_text=recommended.resolution,
+            resolution_text=resolution,
             option_index=idx,
             actor=f"autopilot:{run.team_id}",
             confidence_source="autopilot",
@@ -522,10 +542,12 @@ async def _run_autopilot(run: RunState) -> None:
                 team_id=run.team_id, run_id=run.run_id, card_id=card.card_id,
                 ambiguity_class=card.ambiguity_class,
                 slot_value_hash=card.slot_value_hash,
-                resolution_text=recommended.resolution,
+                resolution_text=resolution,
                 decision_kind="accept",
                 created_by=auto_decision.actor,
                 confidence_source="autopilot",
+                precedent_id=getattr(reused, "id", None),
+                precedent_refs=[str(getattr(reused, "id"))] if getattr(reused, "id", None) else [],
                 # Wire (2026-06-21): stamp the bundles the deciding agent
                 # subscribes to. Ambiguity cards come out of the assessor stage,
                 # so the assessor's bundle subscriptions (security, privacy)
