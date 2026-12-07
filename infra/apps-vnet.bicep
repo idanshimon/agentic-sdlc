@@ -119,6 +119,9 @@ resource caOrchestratorVnet 'Microsoft.App/containerApps@2024-03-01' = {
             // token reads (ledgerMcpTokensJson maps the token -> team-demo).
             // Divergence hides decisions from the dashboard (KI-1 Bug B).
             { name: 'LEDGER_TEAM_ID',           value: 'team-demo' }
+            // Governance rule: data-retention decisions always need a named human.
+            // Extends the PHI/auth hard-gate floor (it can never shrink it).
+            { name: 'HARD_GATE_CLASSES',        value: 'data-retention' }
           ]
         }
       ]
