@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { orchestrator, operatorErrorMessage } from "@/lib/api/orchestrator";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import type { StageEvent } from "@/lib/types";
+import type { RunState, StageEvent } from "@/lib/types";
 
 /** Deep link into the Decision Map, focused on the decision just made. The
  *  map resolves the ledger entry by run + card (it may land a few seconds
@@ -158,16 +158,49 @@ interface Props {
   events: StageEvent[];
   gateVersion?: number;
   onApproved: () => void;
+  /** Decisions the server already recorded for this run (survive reloads). */
+  serverDecisions?: RunState["decisions"];
+  /** Card ids the agent resolved on its own from precedent. */
+  autopilotCardIds?: string[];
 }
 
-export function ResolverGate({ runId, events, gateVersion, onApproved }: Props) {
+/** Server-recorded decisions keyed by card id. Pure + exported for tests. */
+export function serverDecided(
+  decisions: RunState["decisions"],
+  autopilotCardIds: string[] = [],
+): Record<string, { label: string; custom: boolean; byAgent: boolean; text: string }> {
+  const auto = new Set(autopilotCardIds);
+  const out: Record<string, { label: string; custom: boolean; byAgent: boolean; text: string }> = {};
+  for (const d of decisions ?? []) {
+    if (!d.card_id) continue;
+    const byAgent = auto.has(d.card_id) || (d.actor ?? "").startsWith("autopilot");
+    out[d.card_id] = {
+      label: d.resolution_text ?? "",
+      custom: d.decision_kind === "swap",
+      byAgent,
+      text: d.resolution_text ?? "",
+    };
+  }
+  return out;
+}
+
+export function ResolverGate({ runId, events, gateVersion, onApproved, serverDecisions, autopilotCardIds }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
   // Tier-2 + operator-agency: track per-card decided state so the page gives
   // real feedback (not just a transient toast). cardId -> chosen summary.
-  const [decided, setDecided] = useState<
+  const [localDecided, setDecided] = useState<
     Record<string, { label: string; custom: boolean }>
   >({});
+  // Merge what the server already recorded (survives reloads, and shows the
+  // agent's precedent reuse) with decisions made in this page session.
+  const fromServer = useMemo(
+    () => serverDecided(serverDecisions, autopilotCardIds),
+    [serverDecisions, autopilotCardIds],
+  );
+  const decided = useMemo<
+    Record<string, { label: string; custom: boolean; byAgent?: boolean; text?: string }>
+  >(() => ({ ...fromServer, ...localDecided }), [fromServer, localDecided]);
   // Draft text for the "edit recommendation / write your own" textareas.
   const [draft, setDraft] = useState<Record<string, string>>({});
 
@@ -525,9 +558,20 @@ export function ResolverGate({ runId, events, gateVersion, onApproved }: Props) 
                       {c.detail}
                     </p>
                   )}
+                  {decided[cardId]?.byAgent && decided[cardId]?.text && (
+                    <p className="text-xs text-[var(--text)] mt-1 line-clamp-2 leading-relaxed">
+                      <span className="text-[var(--secondary)]">Reused: </span>
+                      {decided[cardId]?.text}
+                    </p>
+                  )}
                 </div>
                 <div className="shrink-0 flex items-center gap-1.5 text-[10px] pt-1">
-                  {decided[cardId] ? (
+                  {decided[cardId]?.byAgent ? (
+                    <>
+                      <CheckCircle2 className="h-3 w-3 text-[var(--secondary)]" />
+                      <span className="text-[var(--secondary)]">agent reused a past ruling</span>
+                    </>
+                  ) : decided[cardId] ? (
                     <>
                       <CheckCircle2 className="h-3 w-3 text-[var(--success)]" />
                       <span className="text-[var(--success)]">

@@ -79,6 +79,16 @@ export interface RunState {
   /** Durable gate command version used for optimistic concurrency. */
   pending_gate?: { gate_id?: string; stage?: string; version?: number; status?: string } | null;
   checkpoint_version?: number;
+  /** Decisions already recorded on this run's gates (human or autopilot). */
+  decisions?: Array<{
+    card_id?: string | null;
+    decision_kind?: string;
+    resolution_text?: string;
+    actor?: string;
+    confidence_source?: string;
+  }>;
+  /** Card ids the agent resolved on its own (HYBRID precedent / autopilot). */
+  autopilot_decisions?: string[];
   namespace?: string;
   model?: string;
   model_slug?: string;

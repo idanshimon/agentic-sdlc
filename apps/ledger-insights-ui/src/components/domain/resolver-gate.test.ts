@@ -126,3 +126,23 @@ describe("gateProgress (primary-button label + next-action state)", () => {
     expect(p.phase).toBe("none");
   });
 });
+
+import { serverDecided } from "./resolver-gate";
+
+describe("serverDecided", () => {
+  it("marks precedent reuse by the agent and keeps human decisions as decided", () => {
+    const m = serverDecided(
+      [
+        { card_id: "a", decision_kind: "accept", resolution_text: "P99 < 2s", actor: "autopilot:team-x" },
+        { card_id: "b", decision_kind: "swap", resolution_text: "alnum MRN", actor: "development-principal" },
+        { card_id: null, decision_kind: "accept" },
+      ],
+      ["a"],
+    );
+    expect(m.a.byAgent).toBe(true);
+    expect(m.a.text).toBe("P99 < 2s");
+    expect(m.b.byAgent).toBe(false);
+    expect(m.b.custom).toBe(true);
+    expect(Object.keys(m)).toEqual(["a", "b"]);
+  });
+});
